@@ -17,6 +17,12 @@
         "lib"
     ],
     "homepage": "https://github.com/ibi-group/isotropic-later",
+    "imports": {
+        "#timers": {
+            "browser": "./lib/web-timers.js",
+            "default": "./lib/node-timers.js"
+        }
+    },
     "keywords": [
         "asap",
         "delay",

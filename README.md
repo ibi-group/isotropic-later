@@ -14,6 +14,7 @@ A utility that provides a consistent interface for scheduling and managing async
 - **Flexible Cancellation**: Cancel manually, or via an `AbortSignal`, or automatically with a `using` declaration
 - **Timing Options**: Execute tasks with millisecond delays, immediately, or as soon as possible
 - **Resource Management**: Support for unref/ref to allow Node.js process to exit if only unreferenced timers remain
+- **Works in Browsers**: Bundlers use the browser's own timers. See [Browsers](#browsers)
 - **Promise-Based**: Seamless integration with async/await when no callback function is provided
 
 ## Installation
@@ -334,6 +335,13 @@ const _fetchUserProfile = async userId => {
     }; // slowWarning canceled automatically here too
 };
 ```
+
+## Browsers
+
+`isotropic-later` uses `node:timers`, which doesn't exist in a browser. Its `package.json` has a [subpath import](https://nodejs.org/api/packages.html#subpath-imports) that replaces `node:timers` with the browser's own timers when a bundler builds for browsers. Most bundlers need no configuration. See [Using Isotropic in a Browser](https://www.npmjs.com/package/isotropic#using-isotropic-in-a-browser).
+
+- `later.soon()` doesn't have the 4 millisecond delay of a nested `setTimeout`.
+- `ref()`, `unref()`, and `hasRef()` work, but they have no effect on the page.
 
 ## Contributing
 
