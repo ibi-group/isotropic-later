@@ -1,5 +1,30 @@
 # isotropic-later Changelog
 
+## 0.16.0 - 2026-12-29
+
+### Added
+
+**Works in browsers without extra configuration.** A web application had to replace `node:timers` in the configuration of its bundler. Now a bundler that builds for browsers uses the browser's own timers. This is done with a subpath import named `#timers` in `package.json`. Most bundlers support this without any configuration. Rollup needs the `browser` option of `@rollup/plugin-node-resolve`.
+
+In a browser, `later.soon()` doesn't have the 4 millisecond delay of a nested `setTimeout`. `ref()`, `unref()`, and `hasRef()` work, but they have no effect on the page.
+
+**`isotropic-later/lib/to-milliseconds.js`** converts a `Temporal.Duration` to a number of milliseconds. Anything else is returned unchanged.
+
+### Fixed
+
+**A delay over 24.8 days executed immediately.** `setTimeout` can't wait longer than 2,147,483,647 milliseconds, and it doesn't wait at all when it's asked to. A longer delay is split into several timers now. `cancel()`, `ref()`, and `unref()` work the same for all of them.
+
+**A `Temporal.Duration` with weeks, months, or years threw a `RangeError`.** The length of a month depends on when it starts, and there was no start. These units start today now. A day is always 24 hours, even when daylight saving time begins or ends.
+
+### Changed
+
+- Fixed the license link in the README. It pointed to a file that doesn't exist.
+- Recommends `node ^26.15.1` / `npm ^11.21.3`.
+
+### Internal
+
+- The `lint` script includes `package.json`.
+
 ## 0.15.1 - 2026-08-23
 
 ### Changed
