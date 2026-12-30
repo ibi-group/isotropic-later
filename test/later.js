@@ -3,6 +3,7 @@ import _Error from 'isotropic-error';
 import _later from '../lib/later.js';
 import _test from 'node:test';
 import _timers from 'node:timers';
+import _timersPromises from 'node:timers/promises';
 
 _test.describe('later', () => {
     _test.it('should be a function', () => {
@@ -180,6 +181,150 @@ _test.describe('later', () => {
         _chai.expect(handle).to.have.property('completed', false);
 
         before = false;
+    });
+
+    _test.it('should not execute a task early when the duration is longer than setTimeout allows', {
+        timeout: 144
+    }, (test, callbackFunction) => {
+        let called = false;
+
+        // setTimeout executes a function after 1 millisecond when the duration is too long.
+        const handles = [
+            2 ** 31,
+            Infinity,
+            Temporal.Duration.from({
+                days: 30
+            })
+        ].map(duration => _later(duration, () => {
+            called = true;
+        }));
+
+        _timers.setTimeout(() => {
+            _chai.expect(called).to.be.false;
+
+            handles.forEach(handle => {
+                _chai.expect(handle).to.have.property('completed', false);
+                _chai.expect(handle.hasRef()).to.be.true;
+                handle.cancel();
+                _chai.expect(handle).to.have.property('canceled', true);
+                _chai.expect(handle.hasRef()).to.be.false;
+            });
+
+            callbackFunction();
+        }, 34);
+    });
+
+    _test.describe('when time is compressed', () => {
+        let timeouts;
+
+        const maximumTimeout = 2 ** 31 - 1,
+            waitForTimeouts = async count => {
+                await _timersPromises.setTimeout(count * 13);
+                _chai.expect(timeouts).to.have.lengthOf.at.least(count);
+            };
+
+        _test.beforeEach(test => {
+            const setTimeout = _timers.setTimeout;
+
+            timeouts = [];
+
+            // Each timer is real, but it only waits for 5 milliseconds.
+            test.mock.method(_timers, 'setTimeout', (callbackFunction, duration) => {
+                timeouts.push(duration);
+
+                return setTimeout(callbackFunction, 5);
+            });
+        });
+
+        _test.it('should wait for the whole duration when it is longer than setTimeout allows', {
+            timeout: 144
+        }, async () => {
+            await _later(maximumTimeout * 2 + 89);
+
+            _chai.expect(timeouts).to.deep.equal([
+                maximumTimeout,
+                maximumTimeout,
+                89
+            ]);
+        });
+
+        _test.it('should wait for weeks, months, and years', {
+            timeout: 144
+        }, async test => {
+            const day = 24 * 60 * 60 * 1000;
+
+            test.mock.method(Temporal.Now, 'plainDateISO', () => Temporal.PlainDate.from('2027-02-15'));
+
+            await _later(Temporal.Duration.from({
+                weeks: 1
+            }));
+            await _later(Temporal.Duration.from({
+                months: 1
+            }));
+
+            _chai.expect(timeouts).to.deep.equal([
+                7 * day,
+                maximumTimeout,
+                28 * day - maximumTimeout
+            ]);
+        });
+
+        _test.it('should only use one timer when setTimeout allows the duration', {
+            timeout: 144
+        }, async () => {
+            await _later(maximumTimeout);
+
+            _chai.expect(timeouts).to.deep.equal([
+                maximumTimeout
+            ]);
+        });
+
+        _test.it('should use two timers when the duration is one millisecond too long', {
+            timeout: 144
+        }, async () => {
+            await _later(maximumTimeout + 1);
+
+            _chai.expect(timeouts).to.deep.equal([
+                maximumTimeout,
+                1
+            ]);
+        });
+
+        _test.it('should allow a long task to be canceled after its first timer', {
+            timeout: 144
+        }, async () => {
+            let called = false;
+
+            const handle = _later(Infinity, () => {
+                called = true;
+            });
+
+            await waitForTimeouts(3);
+            handle.cancel();
+            timeouts.length = 0;
+            await _timersPromises.setTimeout(21);
+
+            _chai.expect(called).to.be.false;
+            _chai.expect(handle).to.have.property('canceled', true);
+            _chai.expect(timeouts).to.deep.equal([]);
+        });
+
+        _test.it('should remember ref and unref from one timer to the next', {
+            timeout: 144
+        }, async () => {
+            const handle = _later(Infinity, () => {
+                // empty function
+            });
+
+            handle.unref();
+
+            await waitForTimeouts(3);
+            _chai.expect(handle.hasRef()).to.be.false;
+            handle.ref();
+            await waitForTimeouts(5);
+            _chai.expect(handle.hasRef()).to.be.true;
+            handle.cancel();
+        });
     });
 
     _test.it('should return a promise when there isn\'t a callback function', {

@@ -1,7 +1,7 @@
 # isotropic-later
 
 [![npm version](https://img.shields.io/npm/v/isotropic-later.svg)](https://www.npmjs.com/package/isotropic-later)
-[![License](https://img.shields.io/npm/l/isotropic-later.svg)](https://github.com/ibi-group/isotropic-later/blob/main/LICENSE)
+[![License](https://img.shields.io/npm/l/isotropic-later.svg)](https://github.com/ibi-group/isotropic-later/blob/main/LICENSE.md)
 ![](https://img.shields.io/badge/tests-passing-brightgreen.svg)
 ![](https://img.shields.io/badge/coverage-100%25-brightgreen.svg)
 
@@ -13,7 +13,9 @@ A utility that provides a consistent interface for scheduling and managing async
 - **Task Management**: Ability to cancel tasks, check completion status, and manage timer references
 - **Flexible Cancellation**: Cancel manually, or via an `AbortSignal`, or automatically with a `using` declaration
 - **Timing Options**: Execute tasks with millisecond delays, immediately, or as soon as possible
+- **Long Delays**: Wait longer than the 24.8 day limit of `setTimeout`
 - **Resource Management**: Support for unref/ref to allow Node.js process to exit if only unreferenced timers remain
+- **Works in Browsers**: Bundlers use the browser's own timers. See [Browsers](#browsers)
 - **Promise-Based**: Seamless integration with async/await when no callback function is provided
 
 ## Installation
@@ -70,8 +72,8 @@ Schedules a task to execute after the specified delay.
 
 #### Parameters
 
-- `duration` (Number | Temporal.Duration): Delay before execution. A number is interpreted as milliseconds.
-  - If `> 0`: Uses `setTimeout` with the specified delay
+- `duration` (Number | Temporal.Duration): Delay before execution. A number is interpreted as milliseconds. Weeks, months, and years start today. See [Calendar Delays](#calendar-delays)
+  - If `> 0`: Uses `setTimeout` with the specified delay. There is no maximum. See [Long Delays](#long-delays)
   - If `= 0`: Uses `setImmediate` for faster execution
   - If `< 0`: Uses queueMicrotask for the quickest possible async execution
 - `callbackFunction` (Function, optional): Function to execute after the delay
@@ -312,6 +314,48 @@ import _later from 'isotropic-later';
 }
 ```
 
+### Long Delays
+
+```javascript
+import _later from 'isotropic-later';
+
+{
+    // With setTimeout this would execute after 1 millisecond
+    const task = _later(Temporal.Duration.from({
+        days: 90
+    }), () => {
+        console.log('90 days have passed');
+    });
+
+    // The task can still be canceled at any time
+    task.cancel();
+}
+```
+
+`setTimeout` can't wait longer than 2,147,483,647 milliseconds, which is about 24.8 days. When it is asked to, it doesn't wait at all. `isotropic-later` splits a longer delay into several timers, one after the other. The handle works the same for all of them, including `cancel()`, `ref()`, and `unref()`. A task with a delay of `Infinity` never executes.
+
+Each of these timers may be a few milliseconds late, like any other timer. A task is lost when its process ends, so a delay this long is only useful in a process that keeps running.
+
+### Calendar Delays
+
+A month can have 28 to 31 days, so its length depends on when it starts. The weeks, months, and years of a `Temporal.Duration` start today:
+
+```javascript
+import _later from 'isotropic-later';
+
+{
+    // On January 10 this waits for 31 days, until February 10.
+    // On February 10 this waits for 28 days, or 29 in a leap year, until March 10.
+    const task = _later(Temporal.Duration.from({
+        months: 1
+    }), () => {
+        console.log('One month has passed');
+    });
+}
+```
+
+A day is always 24 hours, even when daylight saving time begins or ends during the delay.
+
 ### Automatic Cancellation with `using`
 
 ```javascript
@@ -334,6 +378,13 @@ const _fetchUserProfile = async userId => {
     }; // slowWarning canceled automatically here too
 };
 ```
+
+## Browsers
+
+`isotropic-later` uses `node:timers`, which doesn't exist in a browser. Its `package.json` has a [subpath import](https://nodejs.org/api/packages.html#subpath-imports) that replaces `node:timers` with the browser's own timers when a bundler builds for browsers. Most bundlers need no configuration. See [Using Isotropic in a Browser](https://www.npmjs.com/package/isotropic#using-isotropic-in-a-browser).
+
+- `later.soon()` doesn't have the 4 millisecond delay of a nested `setTimeout`.
+- `ref()`, `unref()`, and `hasRef()` work, but they have no effect on the page.
 
 ## Contributing
 
